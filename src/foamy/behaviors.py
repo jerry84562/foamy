@@ -1,6 +1,6 @@
 from foamy.params import SEARCH_DISTANCE, EVAP_RATE, DT, WATER_0
 from foamy.params import DIFF_RATE, DIFF_DISTANCE
-from foamy.params import SHRINK_MAX, STEP_RATIO, BOND_DISTANCE
+from foamy.params import SHRINK_MAX, STEP_RATIO, BOND_DISTANCE, DRY_MOBILITY
 from foamy.params import ATTACH_DISTANCE
 from foamy.params import HARDEN_WETNESS
 
@@ -72,11 +72,18 @@ class DiffusionBehavior(BehaviorBase):
 
 
 class ShrinkageBehavior(BehaviorBase):
-    def __init__(self, shrink_max=SHRINK_MAX, step_ratio=STEP_RATIO, bond_distance=BOND_DISTANCE):
+    def __init__(
+        self,
+        shrink_max=SHRINK_MAX,
+        step_ratio=STEP_RATIO,
+        bond_distance=BOND_DISTANCE,
+        dry_mobility=DRY_MOBILITY
+    ):
         super().__init__()
         self.shrink_max = shrink_max
         self.step_ratio = step_ratio
         self.bond_distance = bond_distance
+        self.dry_mobility = dry_mobility
 
     def find_bonds(self, agent):
         neighbors = _find_neighbors(agent, self.bond_distance)
@@ -93,11 +100,7 @@ class ShrinkageBehavior(BehaviorBase):
             bonds = self.find_bonds(agent)
             agent.NewCustomData["bonds"] = bonds
 
-        if (
-            agent.NewCustomData["is_attached"]
-            or agent.NewCustomData["is_hardened"]
-            or not bonds
-        ):
+        if agent.NewCustomData["is_attached"] or not bonds:
             return
 
         water = agent.CustomData["water"]
@@ -117,7 +120,8 @@ class ShrinkageBehavior(BehaviorBase):
             dire.Unitize()
             total += dire * step
 
-        agent.AddMove(total / len(bonds))
+        mobility = self.dry_mobility if agent.NewCustomData["is_hardened"] else 1.0
+        agent.AddMove(total / len(bonds) * mobility)
 
 
 class HardeningBehavior(BehaviorBase):

@@ -17,6 +17,7 @@ STEP_RATIO: float = 0.5  # 0-100%, assumption
 ATTACH_DISTANCE: float = 3.0  # mm, assumption
 
 HARDEN_WETNESS: float = 0.05  # 0-100%, assumption
+DRY_MOBILITY: float = 0.1  # 0-1, assumption
 
 
 # ------------------------------
