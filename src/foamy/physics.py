@@ -53,3 +53,11 @@ def target_length(length_0, wetness, shrink_max):
 
 def shrink_step(length, target, step_ratio):
     return (length - target) / 2 * step_ratio
+
+
+# -----------------
+# Gravity Sagging
+# -----------------
+def sag_step(water, solid, mass_0, gravity_step):
+    mass = water + solid
+    return gravity_step * mass / mass_0  # Less sagging as the agent is drier (lighter)

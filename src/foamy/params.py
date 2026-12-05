@@ -11,7 +11,7 @@ DT: float = 60.0  # second
 
 DIFF_RATE: float = 3e-5  # 1/s, assumption
 
-SHRINK_MAX: float = 0.3  # 0-100%, shrink 30% when 100% dry, assumption
+SHRINK_MAX: float = 0.5  # 0-100%, shrink 50% when 100% dry, from Jim
 STEP_RATIO: float = 0.5  # 0-100%, assumption
 
 ATTACH_DISTANCE: float = 3.0  # mm, assumption
@@ -19,6 +19,7 @@ ATTACH_DISTANCE: float = 3.0  # mm, assumption
 HARDEN_WETNESS: float = 0.05  # 0-100%, assumption
 DRY_MOBILITY: float = 0.1  # 0-1, assumption
 
+GRAVITY_STEP: float = 0.01  # mm/step, load parameter, calibrate with photos?, assumption
 
 # ------------------------------
 # Calculations

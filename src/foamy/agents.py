@@ -13,10 +13,11 @@ class FoamAgent(CartesianAgent):
             "water": WATER_0,  # g
             "solid": SOLID,  # g
             "exposure": 0.0,  # 0-1
-            "neighbors": [],  # temp.
+            "neighbors": [],  # temporary, EvaporationBehavior store this list, can be removed
             "bonds": {},  # {nb.Id, length_0, ...}
             "is_attached": None,  # bool
             "attach_dire": None,  # tuple(x, y, z)
             "is_hardened": False,
+            "sag": 0.0,  # mm
         })
         super().__init__(position, to_net_list(behaviors or [], BehaviorBase), custom_data)

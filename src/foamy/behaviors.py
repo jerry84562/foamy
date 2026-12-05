@@ -3,10 +3,12 @@ from foamy.params import DIFF_RATE, DIFF_DISTANCE
 from foamy.params import SHRINK_MAX, STEP_RATIO, BOND_DISTANCE, DRY_MOBILITY
 from foamy.params import ATTACH_DISTANCE
 from foamy.params import HARDEN_WETNESS
+from foamy.params import AGENT_MASS, SOLID, GRAVITY_STEP
 
 from foamy.physics import exposure, evaporate
 from foamy.physics import diffuse
 from foamy.physics import target_length, shrink_step
+from foamy.physics import sag_step
 
 from ABxM.Core.Behavior import BehaviorBase  # type: ignore
 from Rhino.Geometry import Vector3d
@@ -20,40 +22,8 @@ def _find_neighbors(agent, distance):
 
 
 # ---------------------------
-# Agent-to-Agent Behaviors
+# Agent-to-Agent
 # ---------------------------
-class EvaporationBehavior(BehaviorBase):
-    def __init__(self, evap_rate=EVAP_RATE, dt=DT, search_distance=SEARCH_DISTANCE):
-        super().__init__()
-        self.evap_rate = evap_rate
-        self.dt = dt
-        self.search_distance = search_distance
-
-    def find_directions(self, agent, neighbors):
-        directions = []
-        for nb in neighbors:
-            v = nb.Position - agent.Position
-            v.Unitize()
-            directions.append((v.X, v.Y, v.Z))
-            
-        attach_dire = agent.NewCustomData["attach_dire"]
-        if attach_dire:
-            directions.append(attach_dire)
-        return directions
-
-    def Execute(self, agent):
-        neighbors = _find_neighbors(agent, self.search_distance)
-        agent.NewCustomData["neighbors"] = neighbors
-
-        exp = exposure(self.find_directions(agent, neighbors))
-
-        water = agent.NewCustomData["water"]
-        loss = evaporate(water, exp, self.evap_rate, self.dt)
-
-        agent.NewCustomData["water"] = water - loss
-        agent.NewCustomData["exposure"] = exp
-
-
 class DiffusionBehavior(BehaviorBase):
     def __init__(self, diff_rate=DIFF_RATE, dt=DT, search_distance=DIFF_DISTANCE):
         super().__init__()
@@ -119,11 +89,113 @@ class ShrinkageBehavior(BehaviorBase):
 
             dire.Unitize()
             total += dire * step
+        
+        move = total / len(bonds)  # vector
+        # Add gravity sagging
+        move += Vector3d(0, 0, -1) * agent.NewCustomData["sag"]
 
+        # If dried (hardened), the agent moves slower rather than stop moving
         mobility = self.dry_mobility if agent.NewCustomData["is_hardened"] else 1.0
-        agent.AddMove(total / len(bonds) * mobility)
+
+        agent.AddMove(move * mobility)
 
 
+# ---------------------------------
+# Agent-to-Object
+# ---------------------------------
+class AttachmentBehavior(BehaviorBase):
+    def __init__(self, substrate, attach_distance=ATTACH_DISTANCE):
+        super().__init__()
+        self.substrate = substrate
+        self.attach_distance = attach_distance
+
+    def Execute(self, agent):
+        if agent.CustomData["is_attached"] is not None:
+            return
+
+        closest = self.substrate.closest_point(agent.Position)
+        dire = closest - agent.Position
+        is_attached = dire.Length <= self.attach_distance
+
+        agent.NewCustomData["is_attached"] = is_attached
+
+        if is_attached:
+            dire.Unitize()
+            agent.NewCustomData["attach_dire"] = (dire.X, dire.Y, dire.Z)
+
+
+class ContactBehavior(BehaviorBase):  # Replace AttachmentBehavior
+    def __init__(self, substrate, contact_distance):
+        super().__init__()
+        self.substrate = substrate
+        self.contact_distance = contact_distance
+
+    def Execute(self, agent):
+        pass
+
+
+class CollisionBehavior(BehaviorBase):
+    # def __init__(self, collide_distance):
+    #    super().__init__()
+    # self.collide_distance = collide_distance
+    pass
+
+    def Execute(self, agent):
+        pass
+
+
+# ---------------------------------
+# Agent-to-Environment
+# ---------------------------------
+class EvaporationBehavior(BehaviorBase):
+    def __init__(self, evap_rate=EVAP_RATE, dt=DT, search_distance=SEARCH_DISTANCE):
+        super().__init__()
+        self.evap_rate = evap_rate
+        self.dt = dt
+        self.search_distance = search_distance
+
+    def find_directions(self, agent, neighbors):
+        directions = []
+        for nb in neighbors:
+            v = nb.Position - agent.Position
+            v.Unitize()
+            directions.append((v.X, v.Y, v.Z))
+            
+        attach_dire = agent.NewCustomData["attach_dire"]
+        if attach_dire:
+            directions.append(attach_dire)
+        return directions
+
+    def Execute(self, agent):
+        neighbors = _find_neighbors(agent, self.search_distance)
+        agent.NewCustomData["neighbors"] = neighbors
+
+        exp = exposure(self.find_directions(agent, neighbors))
+
+        water = agent.NewCustomData["water"]
+        loss = evaporate(water, exp, self.evap_rate, self.dt)
+
+        agent.NewCustomData["water"] = water - loss
+        agent.NewCustomData["exposure"] = exp
+
+
+class GravityBehavior(BehaviorBase):
+    def __init__(self, gravity_step=GRAVITY_STEP):
+        super().__init__()
+        self.gravity_step = gravity_step
+
+    def Execute(self, agent):
+        if agent.NewCustomData["is_attached"]:
+            return
+
+        water = agent.NewCustomData["water"]
+        sag = sag_step(water, SOLID, AGENT_MASS, self.gravity_step)
+        agent.NewCustomData["sag"] = sag
+
+
+# ---------------------------------
+# Agent State-Changing
+# ---------------------------------
 class HardeningBehavior(BehaviorBase):
     def __init__(self, harden_wetness=HARDEN_WETNESS):
         super().__init__()
@@ -133,30 +205,6 @@ class HardeningBehavior(BehaviorBase):
         if agent.CustomData["is_hardened"]:
             return
 
-        wetness = agent.NewCustomData["water"] / WATER_0  # Grams of water after evaporation
+        wetness = agent.NewCustomData["water"] / WATER_0  # wetness after evaporation, 0-1
         if wetness <= self.harden_wetness:
             agent.NewCustomData["is_hardened"] = True
-
-
-# ---------------------------------
-# Agent-to-Environment Behaviors
-# ---------------------------------
-class AttachmentBehavior(BehaviorBase):
-    def __init__(self, environment, attach_distance=ATTACH_DISTANCE):
-        super().__init__()
-        self.env = environment
-        self.attach_distance = attach_distance
-
-    def Execute(self, agent):
-        if agent.CustomData["is_attached"] is not None:
-            return
-
-        closest = self.env.GetClosestPoint(agent.Position)
-        dire = closest - agent.Position
-        is_attached = dire.Length <= self.attach_distance
-
-        agent.NewCustomData["is_attached"] = is_attached
-
-        if is_attached:
-            dire.Unitize()
-            agent.NewCustomData["attach_dire"] = (dire.X, dire.Y, dire.Z)
